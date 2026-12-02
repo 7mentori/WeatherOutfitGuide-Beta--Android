@@ -20,6 +20,7 @@
 | 0.7 | 資料表 | `TemperatureProfiles`、`ClothingRules`、`WeatherSources` 以**程式內不可變設定**實作（見 6.1），未建 Room Table。 |
 | 0.8 | Release 簽章 | 有 `keystore.properties` 時用正式 keystore；**沒有時用 debug 金鑰簽 release**，僅適合本機側載測試（見 README）。 |
 | 0.10 | **首次實際建置（使用者端，Gradle 8.13、`assembleDebug`）** | 設定階段與相依解析成功（沒有 `Could not resolve`），**第一個失敗點**是 `:app:checkDebugAarMetadata`：Compose BOM 版本選錯（見 1.1），已改為 2026.03.01。**在此之後的建置與測試結果仍未知**，預期還會有編譯錯誤。 |
+| 0.11 | **穿衣演算法已替換** | 原需求「依時段最低體感溫度」在寬溫差時段會過度保暖（使用者回報：白天 17–29° 卻推薦長袖）。已整個改為《Weather Outfit Rule Engine v1.0》：個人體感、上衣依最高溫、外套依最低溫、ΔT ≥ 8 可穿脫。細節與文件矛盾的處理見 4.6。**舊的 8.01／26.5 邊界規則作廢。** |
 | 0.9 | 規格表直譯 | 溫度表中「怕冷：薄長褲／正常：長褲」直譯自需求文件，三種體質的**保暖順序在少數級距並非嚴格遞增**（例如 24–26°C 怕冷＝薄長褲、正常＝長褲）。三種結果保證互不相同（腳本與單元測試驗證）。 |
 
 ---
@@ -128,48 +129,74 @@
 
 ---
 
-## 第 4 章 穿衣判斷引擎
+## 第 4 章 穿衣判斷引擎（Weather Outfit Rule Engine v1.0）
 
-### 4.1 溫度級距（無縫浮點分割）
+依使用者提供的《Weather_Outfit_Rule_Engine_v1.0》實作。引擎是**純 Kotlin、確定性**的函式：同樣輸入永遠得到同樣輸出；男生／女生**共用同一套溫度演算法**，只有「服裝資料庫」不同。
 
-| 體感溫度 T | 級距 |
-|-----------|------|
-| T ≤ 8.0 | 極寒（全副武裝／雪人） |
-| 8.0 < T < 11.5 | 9–11 |
-| 11.5 ≤ T < 14.5 | 12–14 |
-| 14.5 ≤ T < 17.5 | 15–17 |
-| 17.5 ≤ T < 20.5 | 18–20 |
-| 20.5 ≤ T < 23.5 | 21–23 |
-| 23.5 ≤ T < 26.5 | 24–26 |
-| 26.5 ≤ T < 29.5 | 27–29（26.5 屬此級） |
-| T ≥ 29.5 | 30+ |
+### 4.1 執行順序
 
-參考溫度＝**時段最低預測體感溫度**；無體感資料時退回實際氣溫並提示。體感溫度已含風與濕度，**不重複扣減**。極寒門檻 `AppConfig.EXTREME_COLD_THRESHOLD_C`。
+| 步驟 | 內容 |
+|------|------|
+| 1 | 官方警報（目前 Provider 不產生，見 0.4）：顯示警示提醒，可強制雨具／防風 |
+| 2 | **個人體感** `T_personal = 體感溫度 + P`，P：怕冷 −2、正常 0、怕熱 +2；取時段的 **最低／最高** → `pMin`、`pMax`，`ΔT = pMax − pMin` |
+| 3 | **極寒**：`pMin ≤ 8` → 全副武裝（保暖內層＋毛衣＋羽絨外套＋刷毛長褲＋保暖鞋襪＋圍巾手套毛帽，插畫用雪人）。**判斷依據是個人體感**：怕冷者體感 10°C 就會觸發，怕熱者體感 8°C 不會 |
+| 4 | **上衣依 `pMax` 的區間** |
+| 5 | **下身依 `pMin`**（> 24°C 時再看 `pMax` 決定長褲或短褲） |
+| 6 | **外套依 `pMin` 與 `ΔT`**：`ΔT ≥ 8` → 可穿脫穿搭，外套改為「攜帶」 |
+| 7 | 風（只加防風層與提醒）、濕度（只給材質建議） |
+| 8 | 降雨（機率表＋逐時雨量）、紫外線（只加防曬） |
+| 9 | 套用男／女服裝資料庫 |
+| 10 | 輸出：穿著／攜帶／可選攜帶／下身替代／防曬／降雨／推導依據（個人體感範圍、體質偏移、ΔT）／缺少的資料 |
 
-### 4.2 規則優先順序
+### 4.2 溫度區間（右閉，無縫；設定在 `AppConfig.BAND_UPPER_BOUNDS_C`）
 
-1. 極寒（所有體質／風格一律觸發，只顯示雪人與必要安全提醒）。
-2. `(級距, 體質, 風格)` 模板（共 8×3×2＝48 筆，男女風格不同、保暖等級對應）。
-3. 修正器（資料驅動，見 4.3）。
-4. 衝突解決：防水鞋取代涼鞋／休閒鞋；30°C 以上或已穿厚外套時不加雨衣；低溫不加遮陽帽。
+| 個人體感 T | 區間 | 上衣（依 pMax） | 外套（依 pMin） |
+|-----------|------|----------------|----------------|
+| T ≤ 8 | 極寒 | 發熱衣＋厚毛衣 | 羽絨外套（穿著） |
+| 8 < T ≤ 12 | 寒冷 | 長袖＋毛衣（女：長袖＋針織衫） | 厚外套（ΔT<8 穿著，否則攜帶） |
+| 12 < T ≤ 16 | 偏冷 | 長袖 | 男：薄外套／女：針織外套（ΔT<8 穿著，否則攜帶） |
+| 16 < T ≤ 20 | 微涼 | 薄長袖 | 薄外套（攜帶） |
+| 20 < T ≤ 24 | 舒適 | 短袖 | 無；ΔT≥8 時列為「可選攜帶」薄外套 |
+| 24 < T ≤ 28 | 溫暖 | 輕薄短袖 | 無 |
+| 28 < T ≤ 32 | 炎熱 | 排汗短袖 | 無 |
+| T > 32 | 酷熱 | 超輕薄透氣上衣 | 無 |
 
-### 4.3 修正器（`weather_modifiers`）
+下身（依 `pMin`）：≤ 8 刷毛保暖長褲；≤ 12 厚長褲；≤ 18 一般長褲；≤ 24 輕薄長褲；> 24 且 `pMax` ≤ 28 輕薄長褲、否則短褲。輕薄長褲搭配 `pMax > 28` 時，「短褲」列為替代。鞋：預設休閒鞋；極寒保暖鞋襪；中雨以上防水鞋取代。
 
-| 類別 | 條件 | 效果 |
-|------|------|------|
-| 雨 POP_ONLY | 無雨量資料（CWA）且機率 ≥ 60% | 雨傘；**不顯示小／中／大雨** |
-| 雨 LIGHT／MODERATE／HEAVY | 有逐時雨量（Open-Meteo），時段最大 mm/h | 折疊傘／傘＋避免吸水鞋／傘＋防水鞋＋防水外套 |
-| 雷 | 預報含雷或官方雷雨警示 | 傘＋雷電安全提醒 |
-| 風 | 平均風 ≥ 8.0 m/s 或陣風 ≥ 13.9 m/s | 薄外套→防風外套（暖和級距僅提醒）；風＋雨提醒傘可能被吹翻 |
-| UV | 時段 UV：3–5 提醒；≥6 加帽子＋太陽眼鏡＋防曬；≥8、≥11 加強提醒 | **夜間完全不顯示** |
-| 高溫 | 最高體感 ≥ 30°C | 補水／透氣提醒（與 UV 分開） |
+### 4.3 男女服裝資料庫（`outfit_options`）
 
-降雨機率提示：0–19 低／20–39 短暫／40–59 留意／60–79 帶雨具／80–100 記得帶傘（APP 提醒規則，非官方分級），顯示的是**時段最高機率**。
+`(slot, level, presentation) → 衣物 ID`，共 27 組 × 男女 ＝ 54 列。**女生裙裝與褲襪只出現在 `ALT_BOTTOM`（「下身也可選」），絕不是預設**，極寒時不提供裙裝。
 
-### 4.4 缺資料處理
-`coverage=NONE` → 「資料不足」且不產生穿搭；無雨量資料 → 不推測雨勢強度並顯示說明；UV 無資料 → 不顯示。
+### 4.4 修正規則
 
----
+| 類別 | 規則 |
+|------|------|
+| 風（取時段風速最大值，含陣風） | 左閉：[3,5) 輕風；[5,8) 中等；[8,10) 強風；≥ 10 大風；陣風 ≥ 13.9 m/s 至少視為強風。中等風：`pMin` ≤ 20 → 防風外套取代薄外套；強風／大風：`pMin` ≤ 24 → 防風外套（無外套則加入攜帶）；> 24°C 只給提醒。**風不改變溫度** |
+| 濕度（右閉） | ≤ 60 不提醒；(60,75] 建議透氣；(75,85] 建議排汗快乾；> 85 避免厚重。`pMax` ≥ 24 且 RH ≥ 75 → 優先排汗快乾，短袖類上衣換成排汗短袖。**濕度不改變溫度** |
+| 降雨機率 | < 20 不需；20–39 可選折疊傘；40–59 建議帶傘；60–79 傘＋防水外層；80–100 必須準備雨具 |
+| 降雨強度（僅限有逐時雨量的來源） | 小雨：傘＋鞋選不易吸水；中雨：傘＋防水鞋；大雨：傘＋防水外套＋防水鞋。**強度優先於機率表的提示**；沒有雨量資料就不推測，並列為資料缺口 |
+| 雷雨／強風／大雨 | 加「鞋底止滑」提醒；雷雨加雷電安全提醒 |
+| 紫外線 | 3–5 防曬乳；6–7 ＋帽子＋太陽眼鏡；8–10、≥ 11 再加強並建議防曬衣物。**夜間不顯示**；太冷時不加遮陽帽／防曬衣。**UV 不改變保暖** |
+| 高溫 | 體感最高 ≥ 30：補水提醒（與 UV 分開）；`pMax` > 32：加強防曬 |
+| 雨 | **雨不增加保暖層**（測試驗證：有雨與無雨的「穿著」完全相同） |
+
+### 4.5 資料缺口（`DataGap`）
+
+體感缺失（改用氣溫）、濕度、風速、降雨機率、紫外線（日間）、降雨量（機率 ≥ 20% 且來源無雨量）。卡片會列出「缺少資料：…」，不會補造數字。
+
+### 4.6 文件內部不一致與我的處理（請確認）
+
+| # | 文件內容 | 處理 |
+|---|---------|------|
+| 1 | 第八節範例：一般人上衣「輕薄短袖」。但最高個人體感 29°C 依自己的區間表屬「炎熱」(28–32)，應為排汗短袖 | 依第九節正式規格 → **排汗短袖**（仍是短袖，差別只在材質） |
+| 2 | 第八節範例：怕熱者沒提外套。但 `pMin` = 19 依外套表（16–20）應「建議攜帶薄外套」 | 依正式規格 → **會列出攜帶薄外套** |
+| 3 | 第八節範例：怕冷者「薄長袖或輕薄短袖」。`pMax` = 27 依表屬溫暖 → 輕薄短袖 | 取**輕薄短袖** |
+| 4 | 區間邊界寫法（「8～12」「8 < T ≤ 12」並存）；風速區間在邊界重疊 | 溫度、濕度採右閉；風速因最後一級是「≥ 10」，採左閉 |
+| 5 | 風速寫「平均風速」，但一個時段由多個時槽組成 | 取時槽風速的**最大值**（偏保守），陣風另判 |
+| 6 | 極寒原需求以「實際體感 ≤ 8」觸發、不分體質；新文件改為個人體感 | 依新文件 |
+| 7 | 文件對「穿 vs. 帶」只用「穿或攜帶」形容 | 寒冷／偏冷：ΔT < 8 穿著、ΔT ≥ 8 攜帶；微涼：攜帶；舒適：ΔT ≥ 8 才「可選」。插畫只畫穿著的衣物＋帽子／太陽眼鏡／雨傘 |
+| 8 | 上衣依 `pMax`、外套依 `pMin` 會產生「短袖＋攜帶厚外套」（例：10–26°C） | 這是文件的可穿脫設計；卡片會顯示「溫差大」說明 |
+| 9 | 文件的涼鞋、無袖未出現在任何規則 | 衣物保留在資料庫但目前不會被推薦 |
 
 ## 第 5 章 天氣資料來源
 
@@ -234,19 +261,19 @@ Room `weather_cache`，主鍵 (locationId, sourceId)，payload 為 `WeatherSnaps
 
 ## 第 6 章 資料模型與資料庫
 
-### 6.1 Room（version 1，`exportSchema=true`）
+### 6.1 Room（**version 2**，`exportSchema=true`）
 
 | 表 | 欄位（型別／可空） | 鍵／索引 |
 |----|--------------------|----------|
 | `clothing_items` | id TEXT, category TEXT, nameKey TEXT, warmth INT, breathability INT, minTempC INT, maxTempC INT, windproof BOOL, waterproof BOOL, layerId TEXT | PK id |
-| `outfit_templates` | id TEXT, bandKey, profile, presentation, itemIds, optionalItemIds | PK id；UNIQUE(bandKey, profile, presentation) |
+| `outfit_options` | id, slot, level, presentation, itemIds（可為空字串） | PK id；UNIQUE(slot, level, presentation) |
 | `weather_modifiers` | kind, level, addItemIds, tipKey | PK(kind, level) |
 | `saved_locations` | id, name, admin?, country?, countryCode?, latitude REAL, longitude REAL, timeZoneId, isGps BOOL, sortOrder INT, addedAtMs LONG, cwaCountyKey?, cwaTownship? | PK id |
 | `weather_cache` | locationId, sourceId, payloadJson, lastSuccessMs LONG, coverageStartMs, coverageEndMs, schemaVersion INT | PK(locationId, sourceId)；FK locationId→saved_locations(id) ON DELETE CASCADE |
 
 **不建 Table 的項目**：`TemperatureProfiles`（三種體質＝列舉＋模板，不是數值參數）、`ClothingRules`（溫度級距＝`TempBand` 純函式，需保證無縫與可單元測試）、`WeatherSources`（兩個固定來源＝列舉，能力由 Provider 與 `SourceCapabilities` 描述）。這三者是不可變的程式設定，放資料庫只會增加不一致風險。
 
-**Seed**：`SeedData`（36 件衣物、48 模板、12 修正器），`SeedInitializer.ensureSeeded()` 於 App 啟動時依 `SEED_VERSION` 冪等寫入（失敗 → UI 提示，不崩潰）。**Migration**：`AppDatabase.MIGRATIONS`（目前空）；使用者資料表不得 destructive；Seed 表可重建。
+**Seed**：`SeedData`（40 件衣物、54 列男女服裝資料庫、21 修正器），`SeedInitializer.ensureSeeded()` 於 App 啟動時依 `SEED_VERSION` 冪等寫入（失敗 → UI 提示，不崩潰）。**Migration**：`MIGRATION_1_2`（已實作）：刪除 `outfit_templates`、建立 `outfit_options`（SQL 與 Room 產生的定義一致），**不動** `saved_locations`／`weather_cache`；Seed 版本升到 2，啟動時自動重填。此 Migration **尚未用 `MigrationTestHelper` 測過**（需要 `schemas/1.json`，該檔在你本機第一次建置時由 KSP 產生）。使用者資料表不得 destructive；Seed 表可重建。
 
 ### 6.2 DataStore
 `profile`（預設 NORMAL）、`presentation`（預設 MALE）、`theme`（預設 SYSTEM）、`active_source`（預設 CWA）、`current_location`、`seed_version`。**最後更新時間不放 DataStore**，在 `weather_cache`。
@@ -310,7 +337,7 @@ UI 狀態對應：`Idle／LoadingFromDatabase（loadingFromDb）／AutoRefresh�
 
 | 層級 | 內容 | 檔案 |
 |------|------|------|
-| Unit（JVM，78 個） | 溫度邊界（8.0／8.01／26.5／掃描無空隙）、時段邊界（17:59／18:00／23:59／00:00）、跨時區、DST、聚合不重複計入、CWA／Open-Meteo 映射、30 分鐘規則、規則引擎（體質／風格／雨／UV／風／警示）、語系判斷、Seed 完整性、防重複請求 | `app/src/test` |
+| Unit（JVM，94 個） | 溫度邊界（8.0／8.01／26.5／掃描無空隙）、時段邊界（17:59／18:00／23:59／00:00）、跨時區、DST、聚合不重複計入、CWA／Open-Meteo 映射、30 分鐘規則、規則引擎（體質／風格／雨／UV／風／警示）、語系判斷、Seed 完整性、防重複請求 | `app/src/test` |
 | Instrumented（14 個） | Room Seed 冪等、DataStore 持久化、Repository 失敗保留舊資料／來源互不覆蓋／級聯刪除、**語系資源（zh-TW/HK/MO/Hant → 繁中；zh-CN/SG/Hans 等 → 英文）**、Compose UI（來源點擊、Loading 圈、來源選擇、偏好選擇、缺值圖表） | `app/src/androidTest` |
 | 靜態檢查 | `scripts/static_checks.py`（XML、字串對應、Seed、括號平衡、無硬編碼中文） | 已實際執行 |
 | 手動 | 下拉手勢、深色／淺色即時切換、插畫外觀、真機 GPS、CWA 實際回應 | 需裝置＋金鑰 |

@@ -69,6 +69,7 @@ java -version / which javac gradle kotlinc / curl 連線測試   # 僅用於確�
 5. `toWeatherError()` 會吞掉協程取消 → 改為重新拋出 `CancellationException`。
 6. 四處 Kotlin 型別推斷不確定（`emptyFlow`、`flow` 元素型別、可變區域變數 smart cast、safe-call 鏈內 smart cast）→ 改為明確寫法。
 7. 30 分鐘判斷原為 ViewModel 私有函式 → 抽成 `RefreshPolicy` 以便單元測試。
+8. **穿衣演算法整個替換為《Weather Outfit Rule Engine v1.0》**（見規格書第 4 章）；Room 升到 version 2（`outfit_templates` → `outfit_options`，含 `MIGRATION_1_2`），Seed 版本 2。**這次改動同樣沒有被編譯器看過**；只做了靜態檢查與 Python 移植版對照。
 
 ## 在一般環境重現與完成
 1. 以 Android Studio 開啟專案（或 `gradle wrapper --gradle-version 8.14.8`）。

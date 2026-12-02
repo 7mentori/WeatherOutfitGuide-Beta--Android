@@ -39,30 +39,51 @@ for i in item_ids:
     if f"clothing_{i}" not in en: err(f"missing clothing string for {i}")
 notes.append(f"strings en={len(en)} zh={len(zh)}; R.string keys used={len(used)}; clothing items={len(item_ids)}")
 
-# 3. Seed data integrity
-bands = ["B30_PLUS", "B27_29", "B24_26", "B21_23", "B18_20", "B15_17", "B12_14", "B09_11"]
-tmpl = re.findall(r't\(TempBand\.(\w+), ([CNH]), ([MF]), "([^"]*)"(?:, "([^"]*)")?\)', seed)
-combos = {(b, p, g) for b, p, g, _, _ in tmpl}
-expected = {(b, p, g) for b in bands for p in "CNH" for g in "MF"}
-if combos != expected or len(tmpl) != len(expected): err(f"template coverage wrong: missing={sorted(expected-combos)} total={len(tmpl)}")
-for b, p, g, main, opt in tmpl:
-    for i in (main + " " + (opt or "")).split():
-        if i not in item_ids: err(f"template {b}/{p}/{g} references unknown item {i}")
-for b in bands:
-    for g in "MF":
-        sig = {p: (tuple(m.split()), tuple((o or "").split())) for bb, p, gg, m, o in tmpl if bb == b and gg == g}
-        if len(set(sig.values())) != 3: err(f"profiles not all different for {b}/{g}")
+# 3. Seed data integrity (gender clothing database + modifiers)
+engine = src["app/src/main/java/app/weatheroutfit/domain/outfit/OutfitEngine.kt"]
+models = src["app/src/main/java/app/weatheroutfit/domain/outfit/OutfitModels.kt"]
+bands = ["EXTREME_COLD", "COLD", "CHILLY", "COOL", "COMFORT", "WARM", "HOT", "SCORCHING"]
+tb = src["app/src/main/java/app/weatheroutfit/domain/outfit/TempBand.kt"]
+if re.search(r"enum class TempBand \{\s*([A-Z_, ]+);", tb).group(1).replace(" ", "").split(",") != bands: err("TempBand enum order differs from the expected 8 bands")
+expected = {
+    "TOP": bands,
+    "BOTTOM": ["FLEECE", "THICK", "REGULAR", "LIGHT", "SHORTS"],
+    "ALT_BOTTOM": ["FLEECE", "THICK", "REGULAR", "LIGHT", "LIGHT_HOT", "SHORTS"],
+    "OUTER": ["EXTREME", "HEAVY", "MEDIUM", "LIGHT", "WINDPROOF"],
+    "SHOES": ["DEFAULT", "EXTREME"],
+    "EXTRA": ["EXTREME"],
+}
+rows = re.findall(r'o\(OptionSlot\.(\w+), "(\w+)", "([^"]*)", "([^"]*)"\)', seed)
+have = {(sl, lv) for sl, lv, _, _ in rows}
+want = {(sl, lv) for sl, lvls in expected.items() for lv in lvls}
+if have != want: err(f"option rows differ: missing={sorted(want-have)} extra={sorted(have-want)}")
+for sl, lv, m, f in rows:
+    for i in (m + " " + f).split():
+        if i not in item_ids: err(f"option {sl}/{lv} references unknown item {i}")
+        if sl != "ALT_BOTTOM" and ("skirt" in i or i.startswith("legwear_")): err(f"skirt/tights outside ALT_BOTTOM: {sl}/{lv}")
+# every literal level used by the engine exists in the database
+for sl, lv in re.findall(r'opt\(OptionSlot\.(\w+), "(\w+)"\)', engine):
+    if (sl, lv) not in want: err(f"engine uses unknown option {sl}/{lv}")
+for lv in re.findall(r'-> "(FLEECE|THICK|REGULAR|LIGHT|SHORTS)"', engine):
+    if ("BOTTOM", lv) not in want: err(f"engine bottom level {lv} missing")
 mods = re.findall(r'm\("([A-Z]+)", "([A-Z_]+)", "([^"]*)", "([A-Z_]+)"\)', seed)
-adv = set(re.findall(r"^\s+([A-Z_]+)[,\n]", re.search(r"enum class AdviceKey \{(.*?)\n\}", src["app/src/main/java/app/weatheroutfit/domain/outfit/OutfitModels.kt"], re.S).group(1), re.M))
-adv |= set(re.findall(r"\b([A-Z][A-Z_]{3,})\b", re.search(r"enum class AdviceKey \{(.*?)\n\}", src["app/src/main/java/app/weatheroutfit/domain/outfit/OutfitModels.kt"], re.S).group(1)))
+mod_keys = {(k, lv) for k, lv, _, _ in mods}
+adv = set(re.findall(r"\b([A-Z][A-Z_]{3,})\b", re.search(r"enum class AdviceKey \{(.*?)\n\}", models, re.S).group(1)))
 for k, lvl, add, tip in mods:
     for i in add.split():
         if i not in item_ids: err(f"modifier {k}/{lvl} unknown item {i}")
     if tip not in adv: err(f"modifier {k}/{lvl} unknown AdviceKey {tip}")
+for k, lv in re.findall(r'mod\(ModifierKind\.(\w+), "(\w+)"\)', engine):
+    if (k, lv) not in mod_keys: err(f"engine uses unknown modifier {k}/{lv}")
+for lv in re.findall(r'"(POP_[A-Z]+|LIGHT|MODERATE|HEAVY)"', engine):
+    if lv.startswith("POP_") and ("RAIN", lv) not in mod_keys: err(f"rain modifier {lv} missing")
 ui = src["app/src/main/java/app/weatheroutfit/ui/UiText.kt"]
 for t in adv:
     if f"AdviceKey.{t} ->" not in ui: err(f"AdviceKey {t} has no string mapping")
-notes.append(f"templates={len(tmpl)} (8 bands x 3 profiles x 2 styles) modifiers={len(mods)}")
+gaps = re.search(r"enum class DataGap \{(.*?)\}", models, re.S).group(1).replace(" ", "").replace("\n", "").split(",")
+for g in gaps:
+    if f"DataGap.{g} ->" not in ui: err(f"DataGap {g} has no string mapping")
+notes.append(f"gender database rows={len(rows)*2} ({len(rows)} slot/level pairs x male+female); modifiers={len(mods)}; advice keys={len(adv)}")
 
 # 4. Illustration covers every drawable item
 ill = src["app/src/main/java/app/weatheroutfit/ui/components/OutfitIllustration.kt"]

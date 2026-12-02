@@ -19,18 +19,17 @@ data class ClothingItemEntity(
     val layerId: String
 )
 
+/** Gender clothing database: (slot, level, presentation) -> space separated clothing item ids (may be empty). */
 @Entity(
-    tableName = "outfit_templates",
-    indices = [Index(value = ["bandKey", "profile", "presentation"], unique = true)]
+    tableName = "outfit_options",
+    indices = [Index(value = ["slot", "level", "presentation"], unique = true)]
 )
-data class OutfitTemplateEntity(
+data class OutfitOptionEntity(
     @PrimaryKey val id: String,
-    val bandKey: String,
-    val profile: String,
+    val slot: String,
+    val level: String,
     val presentation: String,
-    /** space separated clothing item ids */
-    val itemIds: String,
-    val optionalItemIds: String
+    val itemIds: String
 )
 
 @Entity(tableName = "weather_modifiers", primaryKeys = ["kind", "level"])

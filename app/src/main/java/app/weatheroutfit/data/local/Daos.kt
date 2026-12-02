@@ -9,27 +9,27 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ClothingDao {
     @Query("SELECT * FROM clothing_items") suspend fun items(): List<ClothingItemEntity>
-    @Query("SELECT * FROM outfit_templates") suspend fun templates(): List<OutfitTemplateEntity>
+    @Query("SELECT * FROM outfit_options") suspend fun options(): List<OutfitOptionEntity>
     @Query("SELECT * FROM weather_modifiers") suspend fun modifiers(): List<WeatherModifierEntity>
     @Query("SELECT COUNT(*) FROM clothing_items") suspend fun itemCount(): Int
-    @Query("SELECT COUNT(*) FROM outfit_templates") suspend fun templateCount(): Int
+    @Query("SELECT COUNT(*) FROM outfit_options") suspend fun optionCount(): Int
 
     @Upsert suspend fun upsertItems(items: List<ClothingItemEntity>)
-    @Upsert suspend fun upsertTemplates(items: List<OutfitTemplateEntity>)
+    @Upsert suspend fun upsertOptions(items: List<OutfitOptionEntity>)
     @Upsert suspend fun upsertModifiers(items: List<WeatherModifierEntity>)
 
     @Query("DELETE FROM clothing_items") suspend fun clearItems()
-    @Query("DELETE FROM outfit_templates") suspend fun clearTemplates()
+    @Query("DELETE FROM outfit_options") suspend fun clearOptions()
     @Query("DELETE FROM weather_modifiers") suspend fun clearModifiers()
 
     @Transaction
     suspend fun replaceAll(
         items: List<ClothingItemEntity>,
-        templates: List<OutfitTemplateEntity>,
+        options: List<OutfitOptionEntity>,
         modifiers: List<WeatherModifierEntity>
     ) {
-        clearItems(); clearTemplates(); clearModifiers()
-        upsertItems(items); upsertTemplates(templates); upsertModifiers(modifiers)
+        clearItems(); clearOptions(); clearModifiers()
+        upsertItems(items); upsertOptions(options); upsertModifiers(modifiers)
     }
 }
 

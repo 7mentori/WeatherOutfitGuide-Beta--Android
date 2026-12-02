@@ -1,6 +1,6 @@
 # 看天氣穿衣服 / What to Wear（Android）
 
-依天氣告訴你「現在該穿什麼」的 Android APP：四個時段穿搭卡（含人物插畫）、未來七天溫度／降雨三線圖、全球地點、CWA／Open-Meteo 雙資料來源、淺色／深色、繁中／英文。
+依《Weather Outfit Rule Engine v1.0》演算法告訴你「現在該穿什麼」的 Android APP：四個時段穿搭卡（含人物插畫）、未來七天溫度／降雨三線圖、全球地點、CWA／Open-Meteo 雙資料來源、淺色／深色、繁中／英文。
 
 > ## ⚠️ 請先讀：這份專案「從未被編譯過」
 > 專案是在**沒有 JDK 編譯器、Gradle、Android SDK、網路**的環境中撰寫的。**沒有 APK、沒有任何 Gradle／JUnit 執行結果。**
@@ -36,7 +36,7 @@ Kotlin 2.2.21、Jetpack Compose（Material 3）、MVVM＋Repository、Room 2.8.4
 ## 建置與測試
 ```sh
 ./gradlew assembleDebug                 # Debug APK  → app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest             # 78 個 JVM 單元測試
+./gradlew testDebugUnitTest             # 94 個 JVM 單元測試
 ./gradlew connectedDebugAndroidTest     # 14 個儀器測試（需模擬器／真機）
 ./gradlew assembleRelease               # Release APK → app/build/outputs/apk/release/app-release.apk
 python3 scripts/static_checks.py        # 不需 SDK 的靜態檢查（已執行過）
@@ -54,3 +54,11 @@ python3 scripts/static_checks.py        # 不需 SDK 的靜態檢查（已執行
 - 修改繁中字串請編輯 `values-b+zh+Hant/strings.xml`，再執行 `./scripts/sync_locales.sh` 同步到 zh-TW／HK／MO。
 - 官方天氣警特報尚未接入（規格書 0.4）。
 - 專案結構、規則、API 欄位、驗收對照皆在 `TECHNICAL_SPECIFICATION.md`。
+
+## 授權
+- **原始碼**：MIT License。
+- **MIT 只涵蓋程式碼，不涵蓋 API 資料。** 資料各有自己的條款：
+  - [Open-Meteo](https://open-meteo.com/en/terms)：資料採 CC BY 4.0，**需標示來源**；免費 API **僅限非商業使用**。fork 後若用於商業用途，需自行取得 Open-Meteo 的商業授權。
+  - 地點搜尋使用 GeoNames 資料（經由 Open-Meteo Geocoding），需標示來源。
+  - 中央氣象署開放資料：請依其網站公告之使用條款。
+- 相依套件（AndroidX、Kotlin、Retrofit、OkHttp 等）各自適用其開源授權（多為 Apache-2.0）。

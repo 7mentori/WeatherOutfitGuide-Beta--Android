@@ -1,6 +1,5 @@
 package app.weatheroutfit.domain.outfit
 
-import app.weatheroutfit.domain.model.ColdProfile
 import app.weatheroutfit.domain.model.Presentation
 import app.weatheroutfit.domain.model.RainIntensity
 import app.weatheroutfit.domain.weather.PopLevel
@@ -21,15 +20,15 @@ data class ClothingItem(
     val layerId: String
 )
 
-data class OutfitTemplate(
-    val band: TempBand,
-    val profile: ColdProfile,
-    val presentation: Presentation,
-    val itemIds: List<String>,
-    val optionalItemIds: List<String>
-)
+/**
+ * Gender clothing database (doc sections 5 and 7). The temperature algorithm is IDENTICAL for male and female;
+ * only these rows differ. Each row = (slot, level, presentation) -> clothing item ids.
+ */
+enum class OptionSlot { TOP, BOTTOM, ALT_BOTTOM, OUTER, SHOES, EXTRA }
 
-enum class ModifierKind { RAIN, THUNDER, WIND, UV, HEAT }
+data class OptionKey(val slot: OptionSlot, val level: String, val presentation: Presentation)
+
+enum class ModifierKind { RAIN, THUNDER, WIND, UV, HEAT, HUMIDITY }
 
 data class WeatherModifier(
     val kind: ModifierKind,
@@ -40,35 +39,54 @@ data class WeatherModifier(
 
 data class OutfitCatalog(
     val items: Map<String, ClothingItem>,
-    val templates: Map<TemplateKey, OutfitTemplate>,
+    val options: Map<OptionKey, List<String>>,
     val modifiers: Map<Pair<ModifierKind, String>, WeatherModifier>
 )
 
-data class TemplateKey(val band: TempBand, val profile: ColdProfile, val presentation: Presentation)
-
 /** Stable keys for reminder texts; the UI maps them to string resources (no UI text in the domain). */
 enum class AdviceKey {
-    TIP_RAIN_POP_ONLY, TIP_RAIN_LIGHT, TIP_RAIN_MODERATE, TIP_RAIN_HEAVY,
-    TIP_THUNDER, TIP_WIND, TIP_WIND_RAIN,
+    TIP_RAIN_OPTIONAL, TIP_RAIN_BRING, TIP_RAIN_SHELL, TIP_RAIN_MUST,
+    TIP_RAIN_LIGHT, TIP_RAIN_MODERATE, TIP_RAIN_HEAVY,
+    TIP_THUNDER, TIP_SHOES_GRIP,
+    TIP_WIND_MODERATE, TIP_WIND, TIP_WIND_GALE, TIP_WIND_RAIN,
     TIP_UV_MODERATE, TIP_UV_HIGH, TIP_UV_VERY_HIGH, TIP_UV_EXTREME,
-    TIP_HEAT_HYDRATE, TIP_NO_RAIN_AMOUNT,
+    TIP_HEAT_HYDRATE, TIP_SCORCHING,
+    TIP_HUMID_BREATHABLE, TIP_HUMID_SWEAT, TIP_HUMID_AVOID_HEAVY,
     ALERT_HEAVY_RAIN, ALERT_THUNDER, ALERT_STRONG_WIND, ALERT_LOW_TEMP, ALERT_HIGH_TEMP,
-    NOTE_FALLBACK_TEMP
+    NOTE_LAYERING
 }
+
+/** Inputs the engine needed but the weather source did not provide (the doc forbids inventing them). */
+enum class DataGap { FEELS_LIKE, HUMIDITY, WIND, POP, UV, RAIN_AMOUNT }
 
 enum class AdviceKind { NORMAL, EXTREME_COLD, INSUFFICIENT_DATA }
 
+/**
+ * Result of the rule engine for one period.
+ *  wearIds     - worn: top, outer (only when worn), bottom, shoes, extreme-cold accessories
+ *  bringIds    - carried: umbrella, rain shell, jacket that is carried (layering)
+ *  optionalIds - optional to bring (folding umbrella, optional jacket)
+ *  altBottomIds- equally valid alternative bottoms (shorts, skirts) - never the default
+ *  sunIds      - sun protection (sunscreen, hat, sunglasses, sun-protective top)
+ *  illustrationIds - what the figure shows (worn items + hat/sunglasses + umbrella)
+ */
 data class OutfitAdvice(
     val kind: AdviceKind,
-    val band: TempBand?,
-    val referenceTempC: Double?,
-    val usedFallbackTemp: Boolean,
-    /** Items worn (drives both the text and the illustration so they can never disagree). */
-    val itemIds: List<String>,
-    /** "Can bring" items - listed in text only, not drawn. */
-    val optionalItemIds: List<String>,
-    val tips: List<AdviceKey>,
-    val popLevel: PopLevel?,
-    val rainIntensity: RainIntensity?,
-    val uvLevel: UvLevel?
+    val band: TempBand? = null,
+    val personalOffsetC: Int = 0,
+    val personalMinC: Double? = null,
+    val personalMaxC: Double? = null,
+    val deltaC: Double? = null,
+    val layering: Boolean = false,
+    val wearIds: List<String> = emptyList(),
+    val bringIds: List<String> = emptyList(),
+    val optionalIds: List<String> = emptyList(),
+    val altBottomIds: List<String> = emptyList(),
+    val sunIds: List<String> = emptyList(),
+    val illustrationIds: List<String> = emptyList(),
+    val tips: List<AdviceKey> = emptyList(),
+    val gaps: List<DataGap> = emptyList(),
+    val popLevel: PopLevel? = null,
+    val rainIntensity: RainIntensity? = null,
+    val uvLevel: UvLevel? = null
 )

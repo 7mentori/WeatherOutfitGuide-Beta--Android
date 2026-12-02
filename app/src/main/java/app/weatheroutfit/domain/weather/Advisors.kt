@@ -36,3 +36,22 @@ object UvAdvisor {
         else -> UvLevel.EXTREME
     }
 }
+
+/** Wind classes (doc section 6A). Wind never changes the temperature, it only adds windproof layers / reminders. */
+enum class WindLevel { CALM, LIGHT, MODERATE, STRONG, GALE }
+
+object WindAdvisor {
+    /** Sustained speed classes are left-closed ([8,10) strong, >=10 gale); a gust >= 13.9 m/s counts as at least strong. */
+    fun level(speedMs: Double?, gustMs: Double?): WindLevel {
+        val bySpeed = when {
+            speedMs == null -> WindLevel.CALM
+            speedMs < AppConfig.WIND_LIGHT_MIN_MS -> WindLevel.CALM
+            speedMs < AppConfig.WIND_MODERATE_MIN_MS -> WindLevel.LIGHT
+            speedMs < AppConfig.WIND_STRONG_MIN_MS -> WindLevel.MODERATE
+            speedMs < AppConfig.WIND_GALE_MIN_MS -> WindLevel.STRONG
+            else -> WindLevel.GALE
+        }
+        val byGust = if (gustMs != null && gustMs >= AppConfig.STRONG_WIND_GUST_MS) WindLevel.STRONG else WindLevel.CALM
+        return if (byGust.ordinal > bySpeed.ordinal) byGust else bySpeed
+    }
+}

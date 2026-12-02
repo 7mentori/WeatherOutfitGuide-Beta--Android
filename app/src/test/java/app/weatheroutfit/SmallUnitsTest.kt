@@ -75,19 +75,39 @@ class CwaGeographyTest {
 }
 
 class SeedDataTest {
-    @Test fun `every band profile and style has a template`() {
-        assertEquals(48, SeedData.templates.size)
-        assertEquals(48, SeedData.templates.map { it.id }.toSet().size)
-        assertEquals(48, SeedData.templates.map { Triple(it.bandKey, it.profile, it.presentation) }.toSet().size)
+    private val ids = SeedData.items.map { it.id }.toSet()
+    private fun ids(s: String) = s.split(' ').filter { it.isNotBlank() }
+
+    @Test fun `gender database has a row for every slot level and style`() {
+        val expected = mapOf(
+            "TOP" to listOf("EXTREME_COLD", "COLD", "CHILLY", "COOL", "COMFORT", "WARM", "HOT", "SCORCHING"),
+            "BOTTOM" to listOf("FLEECE", "THICK", "REGULAR", "LIGHT", "SHORTS"),
+            "ALT_BOTTOM" to listOf("FLEECE", "THICK", "REGULAR", "LIGHT", "LIGHT_HOT", "SHORTS"),
+            "OUTER" to listOf("EXTREME", "HEAVY", "MEDIUM", "LIGHT", "WINDPROOF"),
+            "SHOES" to listOf("DEFAULT", "EXTREME"),
+            "EXTRA" to listOf("EXTREME")
+        )
+        val have = SeedData.options.map { Triple(it.slot, it.level, it.presentation) }.toSet()
+        for ((slot, levels) in expected) for (l in levels) for (g in listOf("MALE", "FEMALE"))
+            assertTrue("$slot/$l/$g", Triple(slot, l, g) in have)
+        assertEquals(expected.values.sumOf { it.size } * 2, SeedData.options.size)
+        assertEquals(SeedData.options.size, SeedData.options.map { it.id }.toSet().size)
     }
+
     @Test fun `all referenced ids exist`() {
-        val ids = SeedData.items.map { it.id }.toSet()
-        SeedData.templates.forEach { t -> (t.itemIds + " " + t.optionalItemIds).split(' ').filter { it.isNotBlank() }.forEach { assertTrue(it, it in ids) } }
-        SeedData.modifiers.forEach { m -> m.addItemIds.split(' ').filter { it.isNotBlank() }.forEach { assertTrue(it, it in ids) } }
+        SeedData.options.forEach { o -> ids(o.itemIds).forEach { assertTrue(it, it in ids) } }
+        SeedData.modifiers.forEach { m -> ids(m.addItemIds).forEach { assertTrue(it, it in ids) } }
     }
+
+    @Test fun `skirts and tights only appear as alternatives`() {
+        SeedData.options.filter { it.slot != "ALT_BOTTOM" }.forEach {
+            assertFalse(it.id, ids(it.itemIds).any { id -> id.contains("skirt") || id.startsWith("legwear_") })
+        }
+    }
+
     @Test fun `catalog maps without dropping rows`() {
         assertEquals(SeedData.items.size, Fx.catalog.items.size)
-        assertEquals(48, Fx.catalog.templates.size)
+        assertEquals(SeedData.options.size, Fx.catalog.options.size)
         assertEquals(SeedData.modifiers.size, Fx.catalog.modifiers.size)
     }
 }

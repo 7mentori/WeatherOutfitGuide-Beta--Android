@@ -50,6 +50,8 @@ private object P {
     val eye = Color(0xFF2B2B2B)
     val tShirt = Color(0xFF4F8EF7)
     val tLight = Color(0xFF8FD3FE)
+    val tQuick = Color(0xFF26C6DA)
+    val tUltra = Color(0xFFB2EBF2)
     val tSleeveless = Color(0xFFFF8FA3)
     val tThin = Color(0xFF7BB661)
     val tLong = Color(0xFF5E7CE2)
@@ -66,6 +68,7 @@ private object P {
     val pantsLight = Color(0xFFD2B48C)
     val pants = Color(0xFF3F51B5)
     val pantsThick = Color(0xFF263238)
+    val pantsFleece = Color(0xFF1C2833)
     val shorts = Color(0xFF8D9DB8)
     val skirt = Color(0xFFB57EDC)
     val skirtLong = Color(0xFF9575CD)
@@ -94,13 +97,14 @@ private fun DrawScope.character(items: Set<String>, pres: Presentation) {
 
     // ---- pick ONE garment per slot by priority (so layers never fight each other) ----
     val top = listOf(
-        "top_sweater", "top_thick_long", "top_long", "top_knit_top", "top_thin_long",
-        "top_short_sleeve", "top_light_short", "top_sleeveless", "top_thermal"
+        "top_sweater", "top_knit_top", "top_thick_long", "top_long", "top_thin_long",
+        "top_short_sleeve", "top_light_short", "top_quick_dry", "top_ultralight", "top_sleeveless", "top_thermal"
     ).firstOrNull(::has)
     val outer = listOf("outer_down", "outer_thick", "outer_rain", "outer_windbreaker", "outer_cardigan", "outer_light")
         .firstOrNull(::has)
     val bottom = listOf(
-        "bottom_long_skirt", "bottom_short_skirt", "bottom_thick_pants", "bottom_pants", "bottom_light_pants", "bottom_shorts"
+        "bottom_long_skirt", "bottom_short_skirt", "bottom_fleece_pants", "bottom_thick_pants",
+        "bottom_pants", "bottom_light_pants", "bottom_shorts"
     ).firstOrNull(::has)
     val legwear = listOf("legwear_thermal_tights", "legwear_tights").firstOrNull(::has)
     val shoes = listOf("shoes_rain", "shoes_warm", "shoes_sneakers", "shoes_sandals").firstOrNull(::has)
@@ -137,6 +141,7 @@ private fun DrawScope.character(items: Set<String>, pres: Presentation) {
         "bottom_light_pants" -> { rr(P.pantsLight, 76f, 166f, 24f, 84f, 6f); rr(P.pantsLight, 100f, 166f, 24f, 84f, 6f) }
         "bottom_pants" -> { rr(P.pants, 76f, 166f, 24f, 84f, 6f); rr(P.pants, 100f, 166f, 24f, 84f, 6f) }
         "bottom_thick_pants" -> { rr(P.pantsThick, 75f, 166f, 25f, 84f, 6f); rr(P.pantsThick, 100f, 166f, 25f, 84f, 6f) }
+        "bottom_fleece_pants" -> { rr(P.pantsFleece, 75f, 166f, 25f, 84f, 6f); rr(P.pantsFleece, 100f, 166f, 25f, 84f, 6f) }
         "bottom_short_skirt" -> drawPath(Path().apply {
             moveTo(70f, 164f); lineTo(130f, 164f); lineTo(140f, 208f); lineTo(60f, 208f); close()
         }, P.skirt)
@@ -162,12 +167,14 @@ private fun DrawScope.character(items: Set<String>, pres: Presentation) {
         val c = when (id) {
             "top_sweater" -> P.tSweater; "top_thick_long" -> P.tThick; "top_long" -> P.tLong
             "top_knit_top" -> P.tKnit; "top_thin_long" -> P.tThin; "top_short_sleeve" -> P.tShirt
-            "top_light_short" -> P.tLight; "top_sleeveless" -> P.tSleeveless; else -> P.tThermal
+            "top_light_short" -> P.tLight; "top_quick_dry" -> P.tQuick; "top_ultralight" -> P.tUltra
+            "top_sleeveless" -> P.tSleeveless; else -> P.tThermal
         }
         rr(c, 70f, 78f, 60f, 92f, 14f)
         when (id) {
             "top_sleeveless" -> Unit
-            "top_short_sleeve", "top_light_short" -> { rr(c, 54f, 82f, 16f, 30f, 8f); rr(c, 130f, 82f, 16f, 30f, 8f) }
+            "top_short_sleeve", "top_light_short", "top_quick_dry", "top_ultralight" ->
+                { rr(c, 54f, 82f, 16f, 30f, 8f); rr(c, 130f, 82f, 16f, 30f, 8f) }
             else -> { rr(c, 54f, 82f, 16f, 76f, 8f); rr(c, 130f, 82f, 16f, 76f, 8f) }
         }
         if (id == "top_sweater" || id == "top_thick_long") rr(c.copy(alpha = 0.75f), 86f, 74f, 28f, 10f, 5f)

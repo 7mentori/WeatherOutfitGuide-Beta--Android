@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.weatheroutfit.R
 import app.weatheroutfit.core.AppConfig
 import app.weatheroutfit.core.CatalogState
+import app.weatheroutfit.domain.model.ColdProfile
 import app.weatheroutfit.domain.model.DayPart
 import app.weatheroutfit.domain.model.LocationInfo
 import app.weatheroutfit.domain.model.RainIntensity
@@ -264,6 +265,9 @@ private fun PeriodCard(p: PeriodUi, state: HomeUiState, itemName: (String) -> St
     val dateText = Fmt.monthDay(w.window.startMs, zone, locale)
     val timeText = "${Fmt.time(w.window.startMs, zone, locale)}–${Fmt.time(w.window.endMs, zone, locale)}"
     val catalog = (state.catalog as? CatalogState.Ready)?.catalog
+    val sep = stringResource(R.string.list_separator)
+    fun names(ids: List<String>): String =
+        ids.sortedBy { catalog?.items?.get(it)?.category?.ordinal ?: 99 }.joinToString(sep, transform = itemName)
 
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -283,16 +287,15 @@ private fun PeriodCard(p: PeriodUi, state: HomeUiState, itemName: (String) -> St
                 Text(stringResource(R.string.period_partial_data), style = MaterialTheme.typography.labelSmall, color = wc.warning)
             }
 
-            val sortedItems = a.itemIds.sortedBy { catalog?.items?.get(it)?.category?.ordinal ?: 99 }
-            val names = sortedItems.map(itemName)
-            val outfitDesc = stringResource(R.string.cd_outfit_illustration, names.joinToString(", "))
+            val wearText = names(a.wearIds)
+            val outfitDesc = stringResource(R.string.cd_outfit_illustration, wearText)
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     Modifier.width(112.dp).height(160.dp).clip(RoundedCornerShape(16.dp)).background(wc.illustrationBackground)
                 ) {
                     OutfitIllustration(
-                        itemIds = a.itemIds, presentation = state.settings.presentation,
+                        itemIds = a.illustrationIds, presentation = state.settings.presentation,
                         extremeCold = a.kind == AdviceKind.EXTREME_COLD, contentDescription = outfitDesc,
                         modifier = Modifier.fillMaxSize().padding(6.dp)
                     )
@@ -300,34 +303,36 @@ private fun PeriodCard(p: PeriodUi, state: HomeUiState, itemName: (String) -> St
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (a.kind == AdviceKind.EXTREME_COLD) {
                         Text(stringResource(R.string.fully_equipped), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = wc.low)
-                        Text(stringResource(R.string.fully_equipped_desc), style = MaterialTheme.typography.bodySmall)
                     } else {
                         Text(stringResource(R.string.outfit_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(names.joinToString(" + "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        if (a.optionalItemIds.isNotEmpty()) Text(
-                            stringResource(R.string.can_bring, a.optionalItemIds.joinToString(", ", transform = itemName)),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                    Text(wearText.replace(sep, " + "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.temp_range, Fmt.range(w.tempMinC, w.tempMaxC)),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        stringResource(R.string.feels_range, Fmt.range(w.apparentMinC, w.apparentMaxC)),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(stringResource(R.string.temp_range, Fmt.range(w.tempMinC, w.tempMaxC)), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.feels_range, Fmt.range(w.apparentMinC, w.apparentMaxC)), style = MaterialTheme.typography.bodySmall)
                     val wind = buildList {
                         w.windMaxMs?.let { v ->
-                            val dir = w.windDirection?.let { stringResource(it.labelRes()) }.orEmpty()
-                            add(stringResource(R.string.wind_value, (String.format(locale, "%.1f", v) + " " + dir).trim()))
+                            val num = String.format(locale, "%.1f", v)
+                            val dir = w.windDirection
+                            add(
+                                if (dir != null) stringResource(R.string.wind_value_dir, num, stringResource(dir.labelRes()))
+                                else stringResource(R.string.wind_value, num)
+                            )
                         }
                         w.humidityPercent?.let { add(stringResource(R.string.humidity_value, it)) }
                     }.joinToString(" · ")
                     if (wind.isNotBlank()) Text(wind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+
+            // ---- what to carry / alternatives / sun protection ----
+            if (a.kind == AdviceKind.EXTREME_COLD) {
+                Text(stringResource(R.string.fully_equipped_desc), style = MaterialTheme.typography.bodySmall)
+            }
+            if (a.bringIds.isNotEmpty()) Line(R.string.line_bring, names(a.bringIds))
+            if (a.optionalIds.isNotEmpty()) Line(R.string.line_optional, names(a.optionalIds))
+            if (a.altBottomIds.isNotEmpty()) Line(R.string.line_alt_bottom, names(a.altBottomIds))
+            if (a.sunIds.isNotEmpty()) Line(R.string.line_sun, names(a.sunIds))
 
             // ---- rain ----
             val pop = w.popMaxPercent
@@ -355,13 +360,45 @@ private fun PeriodCard(p: PeriodUi, state: HomeUiState, itemName: (String) -> St
 
             // ---- reminders ----
             a.tips.forEach { tip -> TipRow(tip) }
+
+            // ---- how the result was derived (doc section 15 items 9 and 10) ----
+            if (a.personalMinC != null && a.personalMaxC != null) {
+                val offsetLabel = stringResource(
+                    when (state.settings.profile) {
+                        ColdProfile.COLD -> R.string.offset_cold
+                        ColdProfile.NORMAL -> R.string.offset_normal
+                        ColdProfile.HOT -> R.string.offset_hot
+                    }
+                )
+                Text(
+                    stringResource(R.string.basis_line, Fmt.range(a.personalMinC, a.personalMaxC), offsetLabel, Fmt.degrees(a.deltaC)),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (a.gaps.isNotEmpty()) {
+                // map is inline (composable calls allowed); joinToString's transform is NOT inline
+                val gapNames = a.gaps.map { stringResource(it.labelRes()) }
+                Text(
+                    stringResource(R.string.gap_title, gapNames.joinToString(sep)),
+                    style = MaterialTheme.typography.labelSmall, color = wc.warning
+                )
+            }
         }
     }
 }
 
+@Composable
+private fun Line(@androidx.annotation.StringRes labelRes: Int, text: String) {
+    Text(
+        stringResource(R.string.line_format, stringResource(labelRes), text),
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
 private val WARNING_TIPS = setOf(
-    AdviceKey.TIP_THUNDER, AdviceKey.TIP_RAIN_HEAVY, AdviceKey.TIP_WIND_RAIN, AdviceKey.TIP_UV_VERY_HIGH,
-    AdviceKey.TIP_UV_EXTREME, AdviceKey.ALERT_HEAVY_RAIN, AdviceKey.ALERT_THUNDER, AdviceKey.ALERT_STRONG_WIND,
+    AdviceKey.TIP_THUNDER, AdviceKey.TIP_RAIN_HEAVY, AdviceKey.TIP_RAIN_MUST, AdviceKey.TIP_WIND_RAIN,
+    AdviceKey.TIP_WIND_GALE, AdviceKey.TIP_UV_VERY_HIGH, AdviceKey.TIP_UV_EXTREME, AdviceKey.TIP_SCORCHING,
+    AdviceKey.ALERT_HEAVY_RAIN, AdviceKey.ALERT_THUNDER, AdviceKey.ALERT_STRONG_WIND,
     AdviceKey.ALERT_LOW_TEMP, AdviceKey.ALERT_HIGH_TEMP
 )
 

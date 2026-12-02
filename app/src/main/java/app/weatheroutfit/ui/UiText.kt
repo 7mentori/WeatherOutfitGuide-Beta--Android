@@ -12,6 +12,7 @@ import app.weatheroutfit.domain.model.WeatherCondition
 import app.weatheroutfit.domain.model.WeatherError
 import app.weatheroutfit.domain.model.WeatherSource
 import app.weatheroutfit.domain.outfit.AdviceKey
+import app.weatheroutfit.domain.outfit.DataGap
 import app.weatheroutfit.domain.weather.PopLevel
 import app.weatheroutfit.domain.weather.UvLevel
 import java.time.Instant
@@ -76,25 +77,43 @@ import java.util.Locale
     if (this == WeatherSource.CWA) R.string.source_cwa_desc else R.string.source_om_desc
 
 @StringRes fun AdviceKey.textRes(): Int = when (this) {
-    AdviceKey.TIP_RAIN_POP_ONLY -> R.string.tip_rain_pop_only
+    AdviceKey.TIP_RAIN_OPTIONAL -> R.string.tip_rain_optional
+    AdviceKey.TIP_RAIN_BRING -> R.string.tip_rain_bring
+    AdviceKey.TIP_RAIN_SHELL -> R.string.tip_rain_shell
+    AdviceKey.TIP_RAIN_MUST -> R.string.tip_rain_must
     AdviceKey.TIP_RAIN_LIGHT -> R.string.tip_rain_light
     AdviceKey.TIP_RAIN_MODERATE -> R.string.tip_rain_moderate
     AdviceKey.TIP_RAIN_HEAVY -> R.string.tip_rain_heavy
     AdviceKey.TIP_THUNDER -> R.string.tip_thunder
+    AdviceKey.TIP_SHOES_GRIP -> R.string.tip_shoes_grip
+    AdviceKey.TIP_WIND_MODERATE -> R.string.tip_wind_moderate
     AdviceKey.TIP_WIND -> R.string.tip_wind
+    AdviceKey.TIP_WIND_GALE -> R.string.tip_wind_gale
     AdviceKey.TIP_WIND_RAIN -> R.string.tip_wind_rain
     AdviceKey.TIP_UV_MODERATE -> R.string.tip_uv_moderate
     AdviceKey.TIP_UV_HIGH -> R.string.tip_uv_high
     AdviceKey.TIP_UV_VERY_HIGH -> R.string.tip_uv_very_high
     AdviceKey.TIP_UV_EXTREME -> R.string.tip_uv_extreme
     AdviceKey.TIP_HEAT_HYDRATE -> R.string.tip_heat_hydrate
-    AdviceKey.TIP_NO_RAIN_AMOUNT -> R.string.tip_no_rain_amount
+    AdviceKey.TIP_SCORCHING -> R.string.tip_scorching
+    AdviceKey.TIP_HUMID_BREATHABLE -> R.string.tip_humid_breathable
+    AdviceKey.TIP_HUMID_SWEAT -> R.string.tip_humid_sweat
+    AdviceKey.TIP_HUMID_AVOID_HEAVY -> R.string.tip_humid_avoid_heavy
     AdviceKey.ALERT_HEAVY_RAIN -> R.string.alert_heavy_rain
     AdviceKey.ALERT_THUNDER -> R.string.alert_thunder
     AdviceKey.ALERT_STRONG_WIND -> R.string.alert_strong_wind
     AdviceKey.ALERT_LOW_TEMP -> R.string.alert_low_temp
     AdviceKey.ALERT_HIGH_TEMP -> R.string.alert_high_temp
-    AdviceKey.NOTE_FALLBACK_TEMP -> R.string.note_fallback_temp
+    AdviceKey.NOTE_LAYERING -> R.string.note_layering
+}
+
+@StringRes fun DataGap.labelRes(): Int = when (this) {
+    DataGap.FEELS_LIKE -> R.string.gap_feels_like
+    DataGap.HUMIDITY -> R.string.gap_humidity
+    DataGap.WIND -> R.string.gap_wind
+    DataGap.POP -> R.string.gap_pop
+    DataGap.UV -> R.string.gap_uv
+    DataGap.RAIN_AMOUNT -> R.string.gap_rain_amount
 }
 
 @StringRes fun periodLabelRes(part: DayPart, dayOffset: Int): Int = when {

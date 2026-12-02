@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.weatheroutfit.data.local.AppDatabase
 import app.weatheroutfit.data.local.SettingsStore
+import app.weatheroutfit.data.local.seed.SeedData
 import app.weatheroutfit.data.local.seed.SeedInitializer
 import app.weatheroutfit.domain.model.ColdProfile
 import app.weatheroutfit.domain.model.Presentation
@@ -33,10 +34,10 @@ class SeedAndSettingsAndroidTest {
     @Test fun seedIsCompleteAndIdempotent() = runBlocking {
         val init = SeedInitializer(db.clothingDao(), SettingsStore(ctx))
         init.ensureSeeded(); init.ensureSeeded()
-        assertEquals(36, db.clothingDao().itemCount())
-        assertEquals(48, db.clothingDao().templateCount())
-        assertEquals(12, db.clothingDao().modifiers().size)
-        assertEquals(48, init.loadCatalog().templates.size)
+        assertEquals(SeedData.items.size, db.clothingDao().itemCount())
+        assertEquals(SeedData.options.size, db.clothingDao().optionCount())
+        assertEquals(SeedData.modifiers.size, db.clothingDao().modifiers().size)
+        assertEquals(SeedData.options.size, init.loadCatalog().options.size)
     }
 
     @Test fun settingsSurviveANewStoreInstanceAndDefaultsAreCorrect() = runBlocking {

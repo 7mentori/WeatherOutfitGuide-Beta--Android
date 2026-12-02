@@ -15,7 +15,7 @@ import app.weatheroutfit.domain.weather.Coverage
 import app.weatheroutfit.domain.weather.PeriodWeather
 
 object Fx {
-    val catalog: OutfitCatalog by lazy { CatalogMapper.toCatalog(SeedData.items, SeedData.templates, SeedData.modifiers) }
+    val catalog: OutfitCatalog by lazy { CatalogMapper.toCatalog(SeedData.items, SeedData.options, SeedData.modifiers) }
 
     const val HOUR = 3_600_000L
 
@@ -31,8 +31,9 @@ object Fx {
         pop: Int? = null,
         intensity: RainIntensity? = null,
         quantitative: Boolean = true,
-        wind: Double? = null,
+        wind: Double? = 1.0,
         gust: Double? = null,
+        humidity: Int? = 50,
         uv: Double? = null,
         part: DayPart = DayPart.DAYTIME,
         thunder: Boolean = false,
@@ -43,7 +44,7 @@ object Fx {
         window = window(part), coverage = coverage,
         tempMinC = tempMin, tempMaxC = tempMax, apparentMinC = apparentMin, apparentMaxC = apparentMax,
         popMaxPercent = pop, precipTotalMm = null, precipPeakMmPerHour = null, rainIntensity = intensity,
-        windMaxMs = wind, gustMaxMs = gust, windDirection = null, humidityPercent = null,
+        windMaxMs = wind, gustMaxMs = gust, windDirection = null, humidityPercent = humidity,
         uvIndex = uv, uvIsWindowPeak = false, condition = condition, hasThunder = thunder,
         alerts = alerts, hasQuantitativePrecip = quantitative
     )
